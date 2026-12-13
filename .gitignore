@@ -1,0 +1,17 @@
+# Виртуальное окружение
+.venv/
+venv/
+
+# Настройки VS Code
+.vscode/
+
+# Пароли
+.env
+
+# Кэш Python
+__pycache__/
+*.pyc
+
+# Тестовые файлы
+setup_db.py
+test_db.py

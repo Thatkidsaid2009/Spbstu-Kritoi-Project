@@ -17,7 +17,7 @@
 3. Активируйте: `source .venv/bin/activate` (Linux/macOS) или `.venv\Scripts\activate` (Windows)
 4. Установите зависимости: `pip install -r requirements.txt`
 5. Создайте базу данных в PostgreSQL (например, `library_db`) и выполните в ней скрипт `schema.sql`
-6. Скопируйте `.env.example` в `.env` и заполните данные для подключения к БД (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`)
+6. Скопируйте `.env.example` в `.env` и заполните данные для подключения к БД (`DB_HOST` = `localhost`, `DB_PORT` = `5432`, `DB_NAME` = `library_db`, `DB_USER` = ` postgres`, `DB_PASSWORD` = `1234`)
 7. Запустите: `python main.py`
 
 ## Технологии и модули

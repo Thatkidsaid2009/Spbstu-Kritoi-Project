@@ -40,7 +40,7 @@ DB_HOST=localhost
 DB_PORT=5432
 DB_NAME=library_db
 DB_USER=postgres
-DB_PASSWORD=ваш_пароль
+DB_PASSWORD=1234
 ```
 
 ## Запуск

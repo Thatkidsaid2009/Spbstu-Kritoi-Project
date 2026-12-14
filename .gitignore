@@ -15,3 +15,6 @@ __pycache__/
 # Тестовые файлы
 setup_db.py
 test_db.py
+
+reports/*.txt
+reports/*.csv

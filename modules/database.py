@@ -1,7 +1,7 @@
 import os
 import psycopg2
 from psycopg2 import errors, sql
-from datetime import date
+from modules.models import Book
 
 class Database:
     def __init__(self):
@@ -14,78 +14,115 @@ class Database:
             raise RuntimeError("Не заданы переменные окружения DB_NAME, DB_USER или DB_PASSWORD.")
 
     def _connect(self):
-        return psycopg2.connect(host=self.host, port=self.port, dbname=self.dbname, user=self.user, password=self.password)
+        return psycopg2.connect(
+            host=self.host,
+            port=self.port,
+            dbname=self.dbname,
+            user=self.user,
+            password=self.password
+        )
 
-    def add_book(self, title: str, inv_number: str, category: str, received_date: date, location: str) -> int:
-        query = "INSERT INTO books (title, inv_number, category, received_date, location) VALUES (%s, %s, %s, %s, %s) RETURNING id;"
+    @staticmethod
+    def _row_to_book(row) -> Book:
+        return Book(
+            book_id=row[0],
+            title=row[1],
+            inv_number=row[2],
+            category=row[3],
+            received_date=row[4],
+            location=row[5]
+        )
+
+    def add_book(self, book: Book) -> Book:
+        query = """
+            INSERT INTO books (title, inv_number, category, received_date, location)
+            VALUES (%s, %s, %s, %s, %s) RETURNING id;
+        """
         try:
             with self._connect() as conn:
                 with conn.cursor() as cur:
-                    cur.execute(query, (title, inv_number, category, received_date, location))
-                    book_id = cur.fetchone()[0]
+                    cur.execute(query, (
+                        book.title,
+                        book.inv_number,
+                        book.category,
+                        book.received_date,
+                        book.location
+                    ))
+                    book.id = cur.fetchone()[0]
                     conn.commit()
-                    return book_id
+                    return book
         except errors.UniqueViolation:
-            raise ValueError(f"Книга с номером «{inv_number}» уже существует.")
+            raise ValueError(f"Книга с номером «{book.inv_number}» уже существует.")
         except psycopg2.OperationalError as e:
             raise RuntimeError(f"Не удалось подключиться к базе данных: {e}")
 
-    def get_all(self) -> list[dict]:
+    def get_all(self) -> list[Book]:
         query = "SELECT id, title, inv_number, category, received_date, location FROM books ORDER BY id;"
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(query)
-                rows = cur.fetchall()
-                return self._rows_to_dicts(cur, rows)
-
-    def search(self, query: str) -> list[dict]:
-        sql_query = "SELECT id, title, inv_number, category, received_date, location FROM books WHERE title ILIKE %s OR inv_number ILIKE %s OR category ILIKE %s ORDER BY id;"
-        pattern = f"%{query}%"
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(sql_query, (pattern, pattern, pattern))
-                rows = cur.fetchall()
-                return self._rows_to_dicts(cur, rows)
-
-    def get_by_id(self, book_id: int) -> dict | None:
-        query = "SELECT id, title, inv_number, category, received_date, location FROM books WHERE id = %s;"
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(query, (book_id,))
-                row = cur.fetchone()
-                return self._row_to_dict(cur, row) if row else None
-
-    def update_book(self, book_id: int, **fields) -> bool:
-        allowed = {"title", "inv_number", "category", "received_date", "location"}
-        updates = {k: v for k, v in fields.items() if k in allowed and v is not None}
-        if not updates: return False
-        set_clause = sql.SQL(", ").join(sql.SQL("{} = %s").format(sql.Identifier(k)) for k in updates)
-        query = sql.SQL("UPDATE books SET {} WHERE id = %s;").format(set_clause)
-        params = list(updates.values()) + [book_id]
         try:
             with self._connect() as conn:
                 with conn.cursor() as cur:
-                    cur.execute(query, params)
+                    cur.execute(query)
+                    return [self._row_to_book(row) for row in cur.fetchall()]
+        except psycopg2.OperationalError as e:
+            raise RuntimeError(f"Не удалось подключиться к базе данных: {e}")
+
+    def search(self, field: str, value: str) -> list[Book]:
+        allowed = {"title", "inv_number", "category"}
+        if field not in allowed:
+            raise ValueError(f"Недопустимое поле поиска: {field}")
+
+        query = sql.SQL(
+            "SELECT id, title, inv_number, category, received_date, location "
+            "FROM books WHERE {} ILIKE %s ORDER BY id;"
+        ).format(sql.Identifier(field))
+
+        try:
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(query, (f"%{value}%",))
+                    return [self._row_to_book(row) for row in cur.fetchall()]
+        except psycopg2.OperationalError as e:
+            raise RuntimeError(f"Не удалось подключиться к базе данных: {e}")
+
+    def update_book(self, book: Book) -> None:
+        query = """
+            UPDATE books
+            SET title = %s, inv_number = %s, category = %s, received_date = %s, location = %s
+            WHERE id = %s;
+        """
+        try:
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(query, (
+                        book.title,
+                        book.inv_number,
+                        book.category,
+                        book.received_date,
+                        book.location,
+                        book.id
+                    ))
                     conn.commit()
-                    return cur.rowcount > 0
         except errors.UniqueViolation:
             raise ValueError("Номер книги уже занят другой записью.")
+        except psycopg2.OperationalError as e:
+            raise RuntimeError(f"Не удалось подключиться к базе данных: {e}")
 
-    def move_book(self, book_id: int, new_location: str) -> bool:
-        return self.update_book(book_id, location=new_location)
+    def move_book(self, book_id: int, new_location: str) -> None:
+        query = "UPDATE books SET location = %s WHERE id = %s;"
+        try:
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(query, (new_location, book_id))
+                    conn.commit()
+        except psycopg2.OperationalError as e:
+            raise RuntimeError(f"Не удалось подключиться к базе данных: {e}")
 
-    def delete_book(self, book_id: int) -> bool:
+    def delete_book(self, book_id: int) -> None:
         query = "DELETE FROM books WHERE id = %s;"
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(query, (book_id,))
-                conn.commit()
-                return cur.rowcount > 0
-
-    @staticmethod
-    def _row_to_dict(cur, row) -> dict:
-        columns = [desc[0] for desc in cur.description]
-        return dict(zip(columns, row))
-
-    def _rows_to_dicts(self, cur, rows) -> list[dict]:
-        return [self._row_to_dict(cur, row) for row in rows]
+        try:
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(query, (book_id,))
+                    conn.commit()
+        except psycopg2.OperationalError as e:
+            raise RuntimeError(f"Не удалось подключиться к базе данных: {e}")

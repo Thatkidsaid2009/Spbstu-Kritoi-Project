@@ -17,7 +17,7 @@
 
 ### 1. Клонирование и установка зависимостей
 ```bash
-git clone <URL_вашего_репозитория>
+git clone https://github.com/Thatkidsaid2009/Spbstu-Kritoi-Project.git
 cd Spbstu-Kritoi-Project
 
 python -m venv .venv
